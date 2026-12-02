@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -106,6 +107,10 @@ class TodoViewModelTest {
 
     @Test
     fun statusFilter_showsOnlyMatchingTasks() = runTest(dispatcher) {
+        // visibleTodos 使用 WhileSubscribed，必须有订阅者才会持续计算。
+        backgroundScope.launch { viewModel.visibleTodos.collect { } }
+        advanceUntilIdle()
+
         viewModel.addTodo("A", "", Priority.MEDIUM, null)
         viewModel.addTodo("B", "", Priority.MEDIUM, null)
         advanceUntilIdle()
@@ -113,32 +118,41 @@ class TodoViewModelTest {
         advanceUntilIdle()
 
         viewModel.setStatusFilter(StatusFilter.ACTIVE)
+        advanceUntilIdle()
         assertEquals(1, viewModel.visibleTodos.value.size)
         assertEquals("B", viewModel.visibleTodos.value.first().title)
 
         viewModel.setStatusFilter(StatusFilter.DONE)
+        advanceUntilIdle()
         assertEquals(1, viewModel.visibleTodos.value.size)
         assertEquals("A", viewModel.visibleTodos.value.first().title)
 
         viewModel.setStatusFilter(StatusFilter.ALL)
+        advanceUntilIdle()
         assertEquals(2, viewModel.visibleTodos.value.size)
     }
 
     @Test
     fun keywordFilter_matchesTitleAndNoteCaseInsensitively() = runTest(dispatcher) {
+        backgroundScope.launch { viewModel.visibleTodos.collect { } }
+        advanceUntilIdle()
+
         viewModel.addTodo("Buy Milk", "去超市", Priority.MEDIUM, null)
         viewModel.addTodo("读书", "memo: 第三章", Priority.MEDIUM, null)
         advanceUntilIdle()
 
         viewModel.setSearchQuery("milk")
+        advanceUntilIdle()
         assertEquals(1, viewModel.visibleTodos.value.size)
         assertEquals("Buy Milk", viewModel.visibleTodos.value.first().title)
 
         viewModel.setSearchQuery("第三章")
+        advanceUntilIdle()
         assertEquals(1, viewModel.visibleTodos.value.size)
         assertEquals("读书", viewModel.visibleTodos.value.first().title)
 
         viewModel.clearFilters()
+        advanceUntilIdle()
         assertEquals(2, viewModel.visibleTodos.value.size)
     }
 }
