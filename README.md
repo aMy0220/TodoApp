@@ -13,6 +13,7 @@
 | 完成状态 | 点卡片复选框，或在编辑页勾选「标记为已完成」；已完成任务标题加删除线并置灰 |
 | 内容 | 编辑页支持多行文本，列表卡片显示最多 2 行摘要 |
 | 周期时间 | 按分类格式化展示：周任务显示「YYYY年第N周」、月任务显示「YYYY年M月」、年任务显示「YYYY年」 |
+| 分组展示 | 列表按周期分组，组头显示范围与数量：周任务按自然周（周一至周日）、月任务按 1-12 月（同年同月合并）、年任务按年份升序；未设置周期的任务单列一组排最后 |
 | 状态筛选 | 分类内 Chips：全部 / 未完成 / 已完成；切换分类时自动清空状态与关键词筛选 |
 | 关键词筛选 | 顶栏搜索图标展开输入框，仅在当前分类内匹配标题和内容，忽略大小写 |
 | 截止日期 | 编辑页调用系统 Material DatePicker 选择；逾期且未完成显示红色 |
@@ -58,6 +59,7 @@ TodoApp/
 │       │   │   │   └── TodoRepository.kt           # 数据访问仓库
 │       │   │   ├── ui/
 │       │   │   │   ├── TodoViewModel.kt            # 业务状态与筛选逻辑
+│       │   │   │   ├── TodoGroup.kt                # 周期分组（自然周/月/年）
 │       │   │   │   ├── TodoNavHost.kt              # 页面导航
 │       │   │   │   ├── list/TodoListScreen.kt      # 列表页
 │       │   │   │   ├── list/TodoItem.kt            # 任务卡片
@@ -66,7 +68,8 @@ TodoApp/
 │       │   │   └── util/DateUtils.kt               # 日期格式化与逾期判断
 │       │   └── res/                                # 主题、字符串、自适应图标
 │       ├── test/java/com/example/todoapp/
-│       │   └── TodoViewModelTest.kt                # 11 个本地单元测试
+│       │   ├── TodoViewModelTest.kt                # 11 个本地单元测试
+│       │   └── TodoGroupingTest.kt                 # 5 个分组单元测试
 │       └── androidTest/java/com/example/todoapp/
 │           └── TodoDatabaseTest.kt                 # 4 个 Room 仪器测试
 └── schemas/                                        # Room 导出的数据库结构
@@ -151,7 +154,9 @@ TodoApp/
 
 ### 自动验证（云编译已包含）
 
-- `./gradlew testDebugUnitTest`：11 个 ViewModel 单元测试，覆盖新增（含空标题校验与去空格、显式分类与周期时间）、编辑（保持原分类 / 跨分类迁移）、删除、完成状态切换、状态筛选、关键词筛选（标题+内容、忽略大小写）、分类互斥筛选与切换重置筛选。使用内存 `FakeTodoDao`，不需要真机。
+- `./gradlew testDebugUnitTest`：共 16 个本地单元测试。
+  - 11 个 ViewModel 测试：新增（含空标题校验与去空格、显式分类与周期时间）、编辑（保持原分类 / 跨分类迁移）、删除、完成状态切换、状态筛选、关键词筛选（标题+内容、忽略大小写）、分类互斥筛选与切换重置筛选。使用内存 `FakeTodoDao`，不需要真机。
+  - 5 个分组测试：自然周边界（周日起止）、月分组跨年、年分组升序、未设置周期排最后、空输入。
 - `./gradlew assembleDebug`：验证资源、依赖、KAPT 生成代码与打包全流程。
 
 ### 仪器测试（需连接设备或模拟器）

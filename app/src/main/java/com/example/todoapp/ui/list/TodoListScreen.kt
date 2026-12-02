@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.todoapp.data.TaskCategory
 import com.example.todoapp.ui.StatusFilter
+import com.example.todoapp.ui.TodoGroup
 import com.example.todoapp.ui.TodoViewModel
 
 /** 主列表页：分类切换、搜索、状态筛选、任务卡片、新增入口。 */
@@ -50,6 +52,7 @@ fun TodoListScreen(
     modifier: Modifier = Modifier
 ) {
     val todos by viewModel.visibleTodos.collectAsState()
+    val groups by viewModel.groupedTodos.collectAsState()
     val query by viewModel.currentQuery.collectAsState()
     val filter by viewModel.currentFilter.collectAsState()
     val category by viewModel.currentCategory.collectAsState()
@@ -122,13 +125,18 @@ fun TodoListScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(items = todos, key = { it.id }) { todo ->
-                        TodoItemCard(
-                            todo = todo,
-                            onToggleDone = { viewModel.toggleDone(todo) },
-                            onEdit = { onEditTodo(todo.id) },
-                            onDelete = { viewModel.deleteTodo(todo) }
-                        )
+                    groups.forEach { group ->
+                        item(key = "header_${group.key}") {
+                            GroupHeader(group = group)
+                        }
+                        items(items = group.todos, key = { it.id }) { todo ->
+                            TodoItemCard(
+                                todo = todo,
+                                onToggleDone = { viewModel.toggleDone(todo) },
+                                onEdit = { onEditTodo(todo.id) },
+                                onDelete = { viewModel.deleteTodo(todo) }
+                            )
+                        }
                     }
                 }
             }
@@ -152,6 +160,37 @@ private fun CategoryTabs(
                 selected = current == category,
                 onClick = { onChange(category) },
                 text = { Text(category.displayName) }
+            )
+        }
+    }
+}
+
+/** 分组头：显示周期范围（如自然周/月份/年份）与该组任务数量。 */
+@Composable
+private fun GroupHeader(group: TodoGroup, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = MaterialTheme.shapes.small
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = group.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Text(
+                text = "${group.todos.size} 项",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
             )
         }
     }

@@ -64,6 +64,19 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
         initialValue = emptyList()
     )
 
+    /**
+     * 按周期时间分组后的任务列表，组间按时间正序、组内沿用 visibleTodos 的排序。
+     * 由于 visibleTodos 已按分类互斥筛选，这里用当前分类决定分组方式。
+     */
+    val groupedTodos: StateFlow<List<TodoGroup>> = combine(
+        visibleTodos, selectedCategory
+    ) { todos, category -> groupTodosByPeriod(todos, category) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
     val currentQuery: StateFlow<String> = searchQuery
     val currentFilter: StateFlow<StatusFilter> = statusFilter
     val currentCategory: StateFlow<TaskCategory> = selectedCategory
