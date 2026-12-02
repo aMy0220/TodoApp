@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 允许备份应用数据（包含 Room 数据库），便于换机迁移；不备份敏感偏好设置。 -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="." />
+</full-backup-content>
