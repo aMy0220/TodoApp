@@ -38,23 +38,30 @@ import com.example.todoapp.util.formatDueDate
 import com.example.todoapp.util.formatPeriodDate
 import com.example.todoapp.util.isOverdue
 
-/** 单条任务卡片：点击卡片进入编辑，点复选框切换完成，点垃圾桶删除。 */
+/**
+ * 单条任务卡片。
+ * 普通模式：点击卡片进入编辑，点复选框切换完成状态，点垃圾桶删除。
+ * 多选模式：点击卡片或复选框仅切换「导出勾选」，不改动任务数据与完成状态。
+ */
 @Composable
 fun TodoItemCard(
     todo: Todo,
     onToggleDone: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelected: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Card(
-        onClick = onEdit,
+        onClick = if (selectionMode) onToggleSelected else onEdit,
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = if (todo.isDone) {
-                MaterialTheme.colorScheme.surfaceVariant
-            } else {
-                MaterialTheme.colorScheme.surface
+            containerColor = when {
+                selectionMode && selected -> MaterialTheme.colorScheme.primaryContainer
+                todo.isDone -> MaterialTheme.colorScheme.surfaceVariant
+                else -> MaterialTheme.colorScheme.surface
             }
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
@@ -64,8 +71,10 @@ fun TodoItemCard(
             verticalAlignment = Alignment.Top
         ) {
             Checkbox(
-                checked = todo.isDone,
-                onCheckedChange = { onToggleDone() },
+                checked = if (selectionMode) selected else todo.isDone,
+                onCheckedChange = {
+                    if (selectionMode) onToggleSelected() else onToggleDone()
+                },
                 modifier = Modifier.padding(top = 2.dp)
             )
             Spacer(Modifier.width(4.dp))
@@ -125,12 +134,15 @@ fun TodoItemCard(
                 }
             }
 
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "删除任务",
-                    tint = MaterialTheme.colorScheme.error
-                )
+            // 多选模式下隐藏删除按钮，避免勾选导出时误删任务。
+            if (!selectionMode) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "删除任务",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }

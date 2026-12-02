@@ -81,6 +81,71 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
     val currentFilter: StateFlow<StatusFilter> = statusFilter
     val currentCategory: StateFlow<TaskCategory> = selectedCategory
 
+    // 以下三组状态均为纯 UI 状态，仅存于内存，不写入数据库、不改动 Todo 实体。
+    // 因此折叠、勾选、导出全程不会影响已保存任务数据与完成状态。
+
+    /** 已折叠分组的 key 集合（key 带分类前缀，跨分类不串扰）。 */
+    private val collapsedGroupKeys = MutableStateFlow<Set<String>>(emptySet())
+    val currentCollapsedGroups: StateFlow<Set<String>> = collapsedGroupKeys
+
+    /** 多选导出模式：开启时卡片用于勾选，不触发完成状态切换或进入编辑。 */
+    private val selectionMode = MutableStateFlow(false)
+    val isSelectionMode: StateFlow<Boolean> = selectionMode
+
+    /** 当前勾选的任务 id 集合。 */
+    private val selectedTodoIds = MutableStateFlow<Set<Long>>(emptySet())
+    val currentSelectedIds: StateFlow<Set<Long>> = selectedTodoIds
+
+    /** 切换分组折叠状态。 */
+    fun toggleGroupCollapsed(key: String) {
+        val current = collapsedGroupKeys.value
+        collapsedGroupKeys.value = if (key in current) current - key else current + key
+    }
+
+    /** 展开全部分组。 */
+    fun expandAllGroups() {
+        collapsedGroupKeys.value = emptySet()
+    }
+
+    /** 进入多选模式，并清空上一次的勾选。 */
+    fun enterSelectionMode() {
+        selectionMode.value = true
+        selectedTodoIds.value = emptySet()
+    }
+
+    /** 退出多选模式，同时清空勾选。 */
+    fun exitSelectionMode() {
+        selectionMode.value = false
+        selectedTodoIds.value = emptySet()
+    }
+
+    /** 勾选/取消勾选单个任务，只改内存集合，不触碰任务数据。 */
+    fun toggleSelectedTodo(id: Long) {
+        val current = selectedTodoIds.value
+        selectedTodoIds.value = if (id in current) current - id else current + id
+    }
+
+    /** 勾选当前筛选结果中的全部任务。 */
+    fun selectAllVisible() {
+        selectedTodoIds.value = visibleTodos.value.map { it.id }.toSet()
+    }
+
+    /** 清空勾选但保持多选模式。 */
+    fun clearSelection() {
+        selectedTodoIds.value = emptySet()
+    }
+
+    /**
+     * 读取勾选任务的快照供导出使用。
+     * 从全量任务按 id 取，因此即使筛选条件变化也不会漏掉已勾选任务；
+     * 全程只读，不修改任何任务字段或状态。
+     */
+    fun getSelectedTodos(): List<Todo> {
+        val ids = selectedTodoIds.value
+        if (ids.isEmpty()) return emptyList()
+        return allTodos.value.filter { it.id in ids }
+    }
+
     fun setSearchQuery(value: String) {
         searchQuery.value = value
     }
@@ -95,6 +160,8 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
         selectedCategory.value = value
         searchQuery.value = ""
         statusFilter.value = StatusFilter.ALL
+        // 勾选仅对原分类有效，切换分类时退出多选模式，防止跨类误导出。
+        exitSelectionMode()
     }
 
     fun clearFilters() {
@@ -157,10 +224,13 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
     }
 
     fun deleteTodo(todo: Todo) {
+        // 同步移除勾选 id，避免已删除任务残留在导出候选中。
+        selectedTodoIds.value = selectedTodoIds.value - todo.id
         viewModelScope.launch { repository.delete(todo) }
     }
 
     fun deleteTodoById(id: Long) {
+        selectedTodoIds.value = selectedTodoIds.value - id
         viewModelScope.launch {
             repository.findById(id)?.let { repository.delete(it) }
         }
