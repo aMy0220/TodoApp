@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.todoapp.data.Priority
+import com.example.todoapp.data.TaskCategory
 import com.example.todoapp.data.Todo
 import com.example.todoapp.data.TodoDatabase
 import kotlinx.coroutines.flow.first
@@ -54,6 +55,22 @@ class TodoDatabaseTest {
         assertEquals("晚上", saved.note)
         assertEquals(Priority.HIGH, saved.priority)
         assertEquals(1_700_000_000_000L, saved.dueDate!!)
+    }
+
+    @Test
+    fun categoryAndPeriodDatePersist() = runTest {
+        val dao = database.todoDao()
+        val id = dao.insert(
+            Todo(
+                title = "月度复盘",
+                category = TaskCategory.MONTHLY,
+                periodDate = 1_700_000_000_000L
+            )
+        )
+
+        val saved = dao.findById(id)!!
+        assertEquals(TaskCategory.MONTHLY, saved.category)
+        assertEquals(1_700_000_000_000L, saved.periodDate!!)
     }
 
     @Test

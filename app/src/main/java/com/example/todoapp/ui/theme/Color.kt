@@ -14,3 +14,8 @@ val Pink40 = Color(0xFF7D5260)
 val PriorityHighColor = Color(0xFFC62828)
 val PriorityMediumColor = Color(0xFFEF6C00)
 val PriorityLowColor = Color(0xFF2E7D32)
+
+// 分类标签颜色：周=蓝、月=紫、年=青
+val CategoryWeeklyColor = Color(0xFF1565C0)
+val CategoryMonthlyColor = Color(0xFF6A1B9A)
+val CategoryYearlyColor = Color(0xFF00838F)

@@ -12,8 +12,14 @@ data class Todo(
     /** 任务标题，不能为空（在 ViewModel / UI 层校验）。 */
     val title: String,
 
-    /** 备注，可为空。 */
+    /** 内容（备注），可为空。 */
     val note: String = "",
+
+    /** 任务分类：周任务 / 月任务 / 年任务。默认周任务，兼容旧数据。 */
+    val category: TaskCategory = TaskCategory.WEEKLY,
+
+    /** 周期时间：该任务所属周/月/年的代表日期时间戳（毫秒），null 表示未设置。 */
+    val periodDate: Long? = null,
 
     /** 是否已完成。 */
     val isDone: Boolean = false,

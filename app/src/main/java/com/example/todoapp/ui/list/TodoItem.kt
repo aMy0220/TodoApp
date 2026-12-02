@@ -26,11 +26,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.todoapp.data.Priority
+import com.example.todoapp.data.TaskCategory
 import com.example.todoapp.data.Todo
+import com.example.todoapp.ui.theme.CategoryMonthlyColor
+import com.example.todoapp.ui.theme.CategoryWeeklyColor
+import com.example.todoapp.ui.theme.CategoryYearlyColor
 import com.example.todoapp.ui.theme.PriorityHighColor
 import com.example.todoapp.ui.theme.PriorityLowColor
 import com.example.todoapp.ui.theme.PriorityMediumColor
 import com.example.todoapp.util.formatDueDate
+import com.example.todoapp.util.formatPeriodDate
 import com.example.todoapp.util.isOverdue
 
 /** 单条任务卡片：点击卡片进入编辑，点复选框切换完成，点垃圾桶删除。 */
@@ -92,19 +97,31 @@ fun TodoItemCard(
                 }
 
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CategoryBadge(todo.category)
                     PriorityBadge(todo.priority)
-                    todo.dueDate?.let { dueDate ->
+                    todo.periodDate?.let { periodDate ->
                         Text(
-                            text = "截止 ${formatDueDate(dueDate)}",
+                            text = formatPeriodDate(periodDate, todo.category),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isOverdue(dueDate, todo.isDone)) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                todo.dueDate?.let { dueDate ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "截止 ${formatDueDate(dueDate)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isOverdue(dueDate, todo.isDone)) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
                 }
             }
 
@@ -116,6 +133,26 @@ fun TodoItemCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CategoryBadge(category: TaskCategory) {
+    val color: Color = when (category) {
+        TaskCategory.WEEKLY -> CategoryWeeklyColor
+        TaskCategory.MONTHLY -> CategoryMonthlyColor
+        TaskCategory.YEARLY -> CategoryYearlyColor
+    }
+    Surface(
+        color = color.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(4.dp)
+    ) {
+        Text(
+            text = category.displayName,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }
 

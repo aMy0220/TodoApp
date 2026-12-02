@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -33,6 +34,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,9 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.todoapp.data.Priority
+import com.example.todoapp.data.TaskCategory
 import com.example.todoapp.ui.NEW_TODO_ID
 import com.example.todoapp.ui.TodoViewModel
 import com.example.todoapp.util.formatDueDate
+import com.example.todoapp.util.formatPeriodDate
 
 /** 新增 / 编辑任务页。todoId 为 NEW_TODO_ID 时表示新增。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,11 +60,18 @@ fun TodoEditScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // 新增任务默认归属当前列表选中的分类，编辑任务则在加载后覆盖为原分类。
+    val initialCategory by viewModel.currentCategory.collectAsState()
+
     var title by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(initialCategory) }
     var priority by remember { mutableStateOf(Priority.MEDIUM) }
     var dueDate by remember { mutableStateOf<Long?>(null) }
-    var showDatePicker by remember { mutableStateOf(false) }
+    var periodDate by remember { mutableStateOf<Long?>(null) }
+    var isDone by remember { mutableStateOf(false) }
+    // null 表示不弹日期对话框；否则记录正在编辑哪个日期字段。
+    var dateField by remember { mutableStateOf<DateField?>(null) }
     var isLoaded by remember { mutableStateOf(todoId == NEW_TODO_ID) }
 
     LaunchedEffect(todoId) {
@@ -68,40 +79,60 @@ fun TodoEditScreen(
             viewModel.findTodo(todoId)?.let { todo ->
                 title = todo.title
                 note = todo.note
+                category = todo.category
                 priority = todo.priority
                 dueDate = todo.dueDate
+                periodDate = todo.periodDate
+                isDone = todo.isDone
             }
             isLoaded = true
         }
     }
 
-    val datePickerState = rememberDatePickerState(
+    val dueDatePickerState = rememberDatePickerState(
         initialSelectedDateMillis = dueDate ?: System.currentTimeMillis()
     )
+    val periodDatePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = periodDate ?: System.currentTimeMillis()
+    )
 
-    if (showDatePicker) {
+    if (dateField != null) {
+        val pickerState = if (dateField == DateField.DUE) {
+            dueDatePickerState
+        } else {
+            periodDatePickerState
+        }
         DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
+            onDismissRequest = { dateField = null },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        dueDate = datePickerState.selectedDateMillis
-                        showDatePicker = false
+                        val selected = pickerState.selectedDateMillis
+                        when (dateField) {
+                            DateField.DUE -> dueDate = selected
+                            DateField.PERIOD -> periodDate = selected
+                            null -> Unit
+                        }
+                        dateField = null
                     }
                 ) { Text("确定") }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+                TextButton(onClick = { dateField = null }) { Text("取消") }
             }
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(state = pickerState)
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (todoId == NEW_TODO_ID) "新增任务" else "编辑任务") },
+                title = {
+                    Text(
+                        if (todoId == NEW_TODO_ID) "新增${category.displayName}" else "编辑${category.displayName}"
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -142,11 +173,22 @@ fun TodoEditScreen(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text("备注") },
+                    label = { Text("内容") },
                     minLines = 4,
                     maxLines = 8,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Text("任务分类", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TaskCategory.entries.forEach { option ->
+                        FilterChip(
+                            selected = category == option,
+                            onClick = { category = option },
+                            label = { Text(option.displayName) }
+                        )
+                    }
+                }
 
                 Text("优先级", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -165,14 +207,35 @@ fun TodoEditScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
+                        text = "周期时间：${periodDate?.let { formatPeriodDate(it, category) } ?: "未设置"}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { dateField = DateField.PERIOD }) { Text("选择") }
+                    if (periodDate != null) {
+                        TextButton(onClick = { periodDate = null }) { Text("清除") }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
                         text = "截止日期：${dueDate?.let { formatDueDate(it) } ?: "未设置"}",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = { showDatePicker = true }) { Text("选择") }
+                    TextButton(onClick = { dateField = DateField.DUE }) { Text("选择") }
                     if (dueDate != null) {
                         TextButton(onClick = { dueDate = null }) { Text("清除") }
                     }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = isDone, onCheckedChange = { isDone = it })
+                    Text("标记为已完成")
                 }
 
                 Button(
@@ -182,10 +245,29 @@ fun TodoEditScreen(
                             return@Button
                         }
                         if (todoId == NEW_TODO_ID) {
-                            viewModel.addTodo(title, note, priority, dueDate)
+                            viewModel.addTodo(
+                                title = title,
+                                note = note,
+                                priority = priority,
+                                dueDate = dueDate,
+                                category = category,
+                                periodDate = periodDate,
+                                isDone = isDone
+                            )
                         } else {
-                            viewModel.updateTodo(todoId, title, note, priority, dueDate)
+                            viewModel.updateTodo(
+                                id = todoId,
+                                title = title,
+                                note = note,
+                                priority = priority,
+                                dueDate = dueDate,
+                                category = category,
+                                periodDate = periodDate,
+                                isDone = isDone
+                            )
                         }
+                        // 若任务被改到其它分类，同步切换列表，避免保存后「找不到」任务。
+                        viewModel.setCategory(category)
                         onBack()
                     },
                     modifier = Modifier
@@ -209,3 +291,5 @@ fun TodoEditScreen(
         }
     }
 }
+
+private enum class DateField { DUE, PERIOD }

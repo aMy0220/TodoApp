@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.todoapp.data.Priority
+import com.example.todoapp.data.TaskCategory
 import com.example.todoapp.data.Todo
 import com.example.todoapp.data.TodoRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,11 +23,15 @@ enum class StatusFilter(val displayName: String) {
 
 /**
  * 持有任务列表与筛选条件，UI 只订阅 StateFlow，不直接访问数据库。
+ *
+ * 分类是互斥的一等筛选维度：任意时刻 only one category 可见，
+ * 状态筛选与关键词搜索在该分类内进一步收窄，三类任务互不混淆。
  */
 class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
     private val statusFilter = MutableStateFlow(StatusFilter.ALL)
+    private val selectedCategory = MutableStateFlow(TaskCategory.WEEKLY)
 
     /** 数据库中的全部任务（已按未完成/优先级/截止日期排序）。 */
     val allTodos: StateFlow<List<Todo>> = repository.observeAll()
@@ -36,12 +41,13 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
             initialValue = emptyList()
         )
 
-    /** 应用了状态筛选 + 关键词搜索后的任务列表。 */
+    /** 应用了分类 + 状态筛选 + 关键词搜索后的任务列表。 */
     val visibleTodos: StateFlow<List<Todo>> = combine(
-        allTodos, searchQuery, statusFilter
-    ) { todos, query, filter ->
+        allTodos, selectedCategory, searchQuery, statusFilter
+    ) { todos, category, query, filter ->
         val keyword = query.trim()
         todos.filter { todo ->
+            val matchesCategory = todo.category == category
             val matchesStatus = when (filter) {
                 StatusFilter.ALL -> true
                 StatusFilter.ACTIVE -> !todo.isDone
@@ -50,7 +56,7 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
             val matchesKeyword = keyword.isEmpty() ||
                 todo.title.contains(keyword, ignoreCase = true) ||
                 todo.note.contains(keyword, ignoreCase = true)
-            matchesStatus && matchesKeyword
+            matchesCategory && matchesStatus && matchesKeyword
         }
     }.stateIn(
         scope = viewModelScope,
@@ -60,6 +66,7 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
 
     val currentQuery: StateFlow<String> = searchQuery
     val currentFilter: StateFlow<StatusFilter> = statusFilter
+    val currentCategory: StateFlow<TaskCategory> = selectedCategory
 
     fun setSearchQuery(value: String) {
         searchQuery.value = value
@@ -69,12 +76,28 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
         statusFilter.value = value
     }
 
+    /** 切换分类时清空搜索与状态筛选，避免跨类残留筛选条件导致「看不见任务」。 */
+    fun setCategory(value: TaskCategory) {
+        if (selectedCategory.value == value) return
+        selectedCategory.value = value
+        searchQuery.value = ""
+        statusFilter.value = StatusFilter.ALL
+    }
+
     fun clearFilters() {
         searchQuery.value = ""
         statusFilter.value = StatusFilter.ALL
     }
 
-    fun addTodo(title: String, note: String, priority: Priority, dueDate: Long?) {
+    fun addTodo(
+        title: String,
+        note: String,
+        priority: Priority,
+        dueDate: Long?,
+        category: TaskCategory = selectedCategory.value,
+        periodDate: Long? = null,
+        isDone: Boolean = false
+    ) {
         if (title.isBlank()) return
         viewModelScope.launch {
             repository.insert(
@@ -82,7 +105,10 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
                     title = title.trim(),
                     note = note.trim(),
                     priority = priority,
-                    dueDate = dueDate
+                    dueDate = dueDate,
+                    category = category,
+                    periodDate = periodDate,
+                    isDone = isDone
                 )
             )
         }
@@ -95,7 +121,10 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
         title: String,
         note: String,
         priority: Priority,
-        dueDate: Long?
+        dueDate: Long?,
+        category: TaskCategory = selectedCategory.value,
+        periodDate: Long? = null,
+        isDone: Boolean? = null
     ) {
         if (title.isBlank()) return
         viewModelScope.launch {
@@ -105,7 +134,10 @@ class TodoViewModel(private val repository: TodoRepository) : ViewModel() {
                     title = title.trim(),
                     note = note.trim(),
                     priority = priority,
-                    dueDate = dueDate
+                    dueDate = dueDate,
+                    category = category,
+                    periodDate = periodDate,
+                    isDone = isDone ?: existing.isDone
                 )
             )
         }

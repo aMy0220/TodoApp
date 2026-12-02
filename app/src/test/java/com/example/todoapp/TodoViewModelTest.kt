@@ -1,6 +1,7 @@
 package com.example.todoapp
 
 import com.example.todoapp.data.Priority
+import com.example.todoapp.data.TaskCategory
 import com.example.todoapp.data.Todo
 import com.example.todoapp.data.TodoDao
 import com.example.todoapp.data.TodoRepository
@@ -54,6 +55,8 @@ class TodoViewModelTest {
         assertEquals(Priority.HIGH, todo.priority)
         assertEquals(123L, todo.dueDate!!)
         assertFalse(todo.isDone)
+        // 默认归入当前选中的分类（初始为周任务）
+        assertEquals(TaskCategory.WEEKLY, todo.category)
     }
 
     @Test
@@ -61,6 +64,23 @@ class TodoViewModelTest {
         viewModel.addTodo("   ", "", Priority.MEDIUM, null)
         advanceUntilIdle()
         assertTrue(dao.items.value.isEmpty())
+    }
+
+    @Test
+    fun addTodo_withExplicitCategoryAndPeriodDate() = runTest(dispatcher) {
+        viewModel.addTodo(
+            title = "年度规划",
+            note = "Q4",
+            priority = Priority.MEDIUM,
+            dueDate = null,
+            category = TaskCategory.YEARLY,
+            periodDate = 1_700_000_000_000L
+        )
+        advanceUntilIdle()
+
+        val todo = dao.items.value.single()
+        assertEquals(TaskCategory.YEARLY, todo.category)
+        assertEquals(1_700_000_000_000L, todo.periodDate!!)
     }
 
     @Test
@@ -79,7 +99,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun updateTodo_keepsIdAndCreatedAt() = runTest(dispatcher) {
+    fun updateTodo_keepsIdAndCreatedAtAndCategory() = runTest(dispatcher) {
         viewModel.addTodo("旧标题", "旧备注", Priority.LOW, null)
         advanceUntilIdle()
         val original = dao.items.value.single()
@@ -94,6 +114,32 @@ class TodoViewModelTest {
         assertEquals("新备注", updated.note)
         assertEquals(Priority.HIGH, updated.priority)
         assertEquals(999L, updated.dueDate!!)
+        // 未显式传入分类时保持原分类
+        assertEquals(TaskCategory.WEEKLY, updated.category)
+    }
+
+    @Test
+    fun updateTodo_canMoveTaskToAnotherCategory() = runTest(dispatcher) {
+        viewModel.addTodo("任务", "", Priority.MEDIUM, null)
+        advanceUntilIdle()
+        val original = dao.items.value.single()
+
+        viewModel.updateTodo(
+            id = original.id,
+            title = "任务",
+            note = "",
+            priority = Priority.MEDIUM,
+            dueDate = null,
+            category = TaskCategory.MONTHLY,
+            periodDate = 123L,
+            isDone = true
+        )
+        advanceUntilIdle()
+
+        val updated = dao.items.value.single()
+        assertEquals(TaskCategory.MONTHLY, updated.category)
+        assertEquals(123L, updated.periodDate!!)
+        assertTrue(updated.isDone)
     }
 
     @Test
@@ -154,6 +200,44 @@ class TodoViewModelTest {
         viewModel.clearFilters()
         advanceUntilIdle()
         assertEquals(2, viewModel.visibleTodos.value.size)
+    }
+
+    @Test
+    fun categoryFilter_isExclusiveAndResetsFiltersOnSwitch() = runTest(dispatcher) {
+        backgroundScope.launch { viewModel.visibleTodos.collect { } }
+        advanceUntilIdle()
+
+        viewModel.addTodo("周任务A", "", Priority.MEDIUM, null, TaskCategory.WEEKLY)
+        viewModel.addTodo("月任务A", "", Priority.MEDIUM, null, TaskCategory.MONTHLY)
+        viewModel.addTodo("年任务A", "", Priority.MEDIUM, null, TaskCategory.YEARLY)
+        advanceUntilIdle()
+
+        // 默认只看周任务
+        assertEquals(1, viewModel.visibleTodos.value.size)
+        assertEquals("周任务A", viewModel.visibleTodos.value.first().title)
+
+        // 切换分类后只显示对应分类，三类互不混淆
+        viewModel.setCategory(TaskCategory.MONTHLY)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.visibleTodos.value.size)
+        assertEquals("月任务A", viewModel.visibleTodos.value.first().title)
+
+        viewModel.setCategory(TaskCategory.YEARLY)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.visibleTodos.value.size)
+        assertEquals("年任务A", viewModel.visibleTodos.value.first().title)
+
+        // 切换分类会清空状态与关键词筛选
+        viewModel.setStatusFilter(StatusFilter.DONE)
+        viewModel.setSearchQuery("不存在")
+        advanceUntilIdle()
+        assertTrue(viewModel.visibleTodos.value.isEmpty())
+
+        viewModel.setCategory(TaskCategory.WEEKLY)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.visibleTodos.value.size)
+        assertEquals(StatusFilter.ALL, viewModel.currentFilter.value)
+        assertEquals("", viewModel.currentQuery.value)
     }
 }
 
